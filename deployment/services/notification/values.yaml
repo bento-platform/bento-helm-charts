@@ -1,0 +1,112 @@
+---
+image:
+  repository: ghcr.io/bento-platform/bento_notification_service
+  tag: "4.0.2"
+
+service:
+  port: 5000
+  targetPort: 5000
+
+persistence:
+  mountPath: /notification/data
+  storageClassName: standard
+  accessModes:
+    - ReadWriteOnce
+  size: 1Gi
+
+sqlite:
+  databasePath: /notification/data/db.sqlite3
+
+litestream:
+  replica:
+    url: "s3://notification-litestream/db"
+    endpoint: "http://garage.default.svc.cluster.local:3900"
+    forcePathStyle: true
+    region: "garage"
+  credentials:
+    existingSecret: "notification-litestream-creds"
+
+env:
+  - name: BENTO_UID
+    value: "1000"
+  - name: INTERNAL_PORT
+    value: "5000"
+  - name: BENTO_DEBUG
+    value: "False"
+  - name: LOG_LEVEL
+    value: "info"
+
+  # Directory containing db.sqlite3, not the file itself. Must match
+  # sqlite.databasePath above.
+  - name: DATABASE
+    value: "/notification/data"
+
+  # The service takes host and port separately, unlike the relay and WES,
+  # which take a redis:// URL. It exits at startup if Valkey is unreachable.
+  - name: REDIS_HOST
+    value: "valkey.default.svc.cluster.local"
+  - name: REDIS_PORT
+    value: "6379"
+
+  - name: BENTO_AUTHZ_ENABLED
+    value: "True"
+  # In-cluster URL, avoids a gateway round trip for token validation
+  - name: BENTO_AUTHZ_SERVICE_URL
+    value: "http://authz-stateless-svc:5000"
+
+  - name: SERVICE_URL_BASE_PATH
+    value: "https://bento.k8s.local/api/notification"
+
+  # Semicolon-separated. "*" is unusable here because the app sets
+  # allow_credentials=True.
+  - name: CORS_ORIGINS
+    value: "https://portal.bento.k8s.local;https://bento.k8s.local"
+
+livenessProbe:
+  httpGet:
+    path: /service-info
+    port: http
+    httpHeaders:
+      - name: Host
+        value: localhost
+readinessProbe:
+  httpGet:
+    path: /service-info
+    port: http
+    httpHeaders:
+      - name: Host
+        value: localhost
+startupProbe:
+  httpGet:
+    path: /service-info
+    port: http
+    httpHeaders:
+      - name: Host
+        value: localhost
+  failureThreshold: 30
+  periodSeconds: 5
+
+# Path routing on the apex listener. The Chart does not strip the prefix,
+# hence the URLRewrite filter.
+httpRoute:
+  enabled: true
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: gateway
+      sectionName: root
+      namespace: envoy-gateway-system
+  hostnames:
+    - bento.k8s.local
+  # Leave backendRefs to be templated by the Helm Chart
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/notification
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /

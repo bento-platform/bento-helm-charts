@@ -11,7 +11,7 @@ service:
 # changes. Note the service also caches the file for the lifetime of the
 # process, so a restart is required either way.
 podAnnotations:
-  bento.ca/services-json-revision: "4"
+  bento.ca/services-json-revision: "5"
 
 env:
   - name: BENTO_UID
@@ -114,6 +114,11 @@ configMap:
           "service_kind": "event-relay",
           "url_template": "{BENTO_PUBLIC_URL}/api/{service_kind}",
           "repository": "git@github.com:bento-platform/bento_event_relay.git"
+        },
+        "notification": {
+          "service_kind": "notification",
+          "url_template": "{BENTO_PUBLIC_URL}/api/{service_kind}",
+          "repository": "git@github.com:bento-platform/bento_notification_service.git"
         },
         "web": {
           "service_kind": "web",
